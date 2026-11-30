@@ -141,7 +141,7 @@ local/Dockerfile  ──build──► dcc:local  (DCC_IMAGE) ← used by the ag
 
 ### Slimming down the base image
 
-This repository's `Dockerfile` includes, besides Claude Code and Codex CLI, Go / AWS CLI / `gh` / `yq` / `duckdb` / `uv` / `jsonnet` / Node.js / Java (Corretto) / `d2` and more
+This repository's `Dockerfile` includes, besides Claude Code and Codex CLI, Go / AWS CLI / `gh` / `yq` / `duckdb` / `uv` / `jsonnet` / Node.js / Java (Corretto) / `d2` / `terraform` and more
 ("Agent image (Dockerfile)" in [architecture.md](architecture.md)). Adding is covered by `local/Dockerfile`, but there is no mechanism to remove things.
 If there are layers you do not need, fork and edit the `Dockerfile`. Do not remove the Docker CLI (connects to the sidecar), or git / gnupg / curl / jq
 (used by the `gpg` module's wrapper). Do not add sudo (even if added, it does not work because of compose's `no-new-privileges`; [boundaries.md](boundaries.md)).

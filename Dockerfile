@@ -10,7 +10,7 @@
 # Versions of downloaded tools are pinned by an ARG right before each layer (never latest; the same Dockerfile gives the same versions).
 # The `# renovate:` comment above each version tells Renovate where new releases come from; it opens the bump PRs
 # (renovate.json, docs/architecture.md). Keep the comment directly above the ARG when adding a tool.
-# Downloads are checked with sha256. Where the distributor publishes a checksum file (Go / yq / uv / Codex) we check against it
+# Downloads are checked with sha256. Where the distributor publishes a checksum file (Go / yq / uv / Codex / Terraform) we check against it
 # (same origin, so this detects corruption and substitution in transit); where not (duckdb / AWS CLI / Volta / d2 /
 # Claude Code's install.sh) the sha256 is written in an ARG and checked. A `# sha256: <url>` comment above such an ARG
 # lets `make sha256` (scripts/update-sha256.sh) recompute it after a bump; Renovate runs it in its PR. install.sh has
@@ -419,7 +419,33 @@ RUN set -eux; \
     rm -rf "/tmp/d2-${D2_VERSION}" /tmp/d2.tgz; \
     d2 --version
 
-# Layer 16: where the credential modules plug into the image
+# Layer 16: Terraform CLI
+#
+# The release zip from releases.hashicorp.com, verified with terraform_<ver>_SHA256SUMS from the same release.
+# With the aws module it picks up the sidecar's credentials endpoint by itself (docs/aws.md).
+# renovate: datasource=github-releases depName=hashicorp/terraform extractVersion=^v(?<version>.+)$
+ARG TERRAFORM_VERSION=1.17.2
+RUN set -eux; \
+    arch="$(uname -m)"; \
+    case "${arch}" in \
+      x86_64)  tfarch=amd64 ;; \
+      aarch64) tfarch=arm64 ;; \
+      *) echo "Unsupported architecture: ${arch}"; exit 1 ;; \
+    esac; \
+    base="https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}"; \
+    zip="terraform_${TERRAFORM_VERSION}_linux_${tfarch}.zip"; \
+    mkdir -p /tmp/terraform; \
+    cd /tmp/terraform; \
+    curl -fsSL -O "${base}/${zip}"; \
+    curl -fsSL -O "${base}/terraform_${TERRAFORM_VERSION}_SHA256SUMS"; \
+    grep -E "  ${zip}\$" "terraform_${TERRAFORM_VERSION}_SHA256SUMS" | sha256sum -c -; \
+    unzip -q "${zip}" terraform; \
+    install -m 0755 terraform /usr/local/bin/terraform; \
+    cd /; \
+    rm -rf /tmp/terraform; \
+    terraform version
+
+# Layer 17: where the credential modules plug into the image
 #
 # The modules bind directories of the repository (not single files, which would go stale when git or an editor
 # replaces them; docs/boundaries.md). Without a module the directory is absent and both hooks are no-ops:
