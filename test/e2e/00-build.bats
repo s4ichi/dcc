@@ -60,7 +60,7 @@ setup() {
     claude --version; codex --version
     git --version; gh --version; docker --version; docker compose version; docker buildx version
     go version; node --version; npm --version; python3 --version; uv --version; java -version 2>&1
-    jq --version; yq --version; duckdb --version; jsonnet --version; aws --version; d2 --version
+    jq --version; yq --version; duckdb --version; jsonnet --version; aws --version; d2 --version; terraform version
     gpg --version; ssh -V 2>&1; curl --version'
   [ "$status" -eq 0 ]
   [[ "$output" == *"(Claude Code)"* ]]

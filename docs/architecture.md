@@ -136,8 +136,8 @@ feature installation failures, everything is baked into the Dockerfile).
 
 Versions of tools fetched from GitHub Releases and the like are pinned by the defaults of the `ARG`s right before each layer (`YQ_VERSION` / `DUCKDB_VERSION` /
 `JSONNET_VERSION` / `AWSCLI_VERSION` / `UV_VERSION` / `CODEX_VERSION` / `VOLTA_VERSION` / `NODE_VERSION` /
-`D2_VERSION` / `CLAUDE_CODE_VERSION`), never `latest` (the same Dockerfile yields the same versions on every build).
-Downloads are verified with sha256: those whose distributor publishes a checksum file (Go / `yq` / `uv` / Codex) are
+`D2_VERSION` / `TERRAFORM_VERSION` / `CLAUDE_CODE_VERSION`), never `latest` (the same Dockerfile yields the same versions on every build).
+Downloads are verified with sha256: those whose distributor publishes a checksum file (Go / `yq` / `uv` / Codex / Terraform) are
 checked against it (same origin, so what it detects is corruption and replacement in transit); those without one (`duckdb` / AWS CLI / Volta /
 `d2` / Claude Code's `install.sh`) carry the sha256 in an `ARG` (`*_SHA256_*`). Renovate opens the bump PRs ("Dependency updates"
 below). Things installed with apt (Docker CLI / `gh` / Corretto / Debian packages) are left to apt's signature verification and not pinned.
@@ -160,6 +160,7 @@ Claude Code's image version is pinned with `CLAUDE_CODE_VERSION`, but `claude up
 | 13 | Shared libraries and fonts (Liberation / Noto CJK / Noto Color Emoji) needed to run headless Chromium. The browser itself is not installed (Playwright and the like fetch a build matching the library versions into `~/.cache`) |
 | 14 | Java (Amazon Corretto 21 LTS, from Corretto's apt repository) |
 | 15 | `d2` (distributed binary) |
+| 16 | `terraform` (release zip from `releases.hashicorp.com`, verified with the release's `SHA256SUMS`) |
 
 The base packages include git / git-lfs / gnupg / pinentry-curses / openssh-client / curl / jq / rsync /
 strace / gcc / g++ / make / python3 / pip / venv, among others.
