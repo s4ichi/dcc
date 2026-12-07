@@ -164,7 +164,7 @@ RUN set -eux; \
 # install.sh itself verifies the binary against the checksum in the distributor's manifest. The sha256 changes when the
 # distributor updates install.sh, so if the build fails, re-fetch it with `curl -fsSL https://claude.ai/install.sh | sha256sum` and review the diff.
 # renovate: datasource=npm depName=@anthropic-ai/claude-code
-ARG CLAUDE_CODE_VERSION=2.1.332
+ARG CLAUDE_CODE_VERSION=2.1.337
 ARG CLAUDE_INSTALL_SHA256=2c5506d110560bf618bbe88f678f2c2a0047c86a9c6585fc84976120b1de0b44
 RUN set -eux; \
     curl -fsSL -o /tmp/claude-install.sh https://claude.ai/install.sh; \
