@@ -45,7 +45,7 @@ local dockerfile = '${DCC_DOCKERFILE:-Dockerfile}';
 // Renovate bumps the tag and the index digest here and in .env.example together (renovate.json), then runs
 // `make generate`. Keep the `DCC_DIND_IMAGE:-docker:<tag>@sha256:<digest>` shape it matches. docs/docker.md
 local dindImage = '${DCC_DIND_IMAGE:-docker:29.9.3-dind-rootless@sha256:707a099b8ddd86306eb28c8b1775264a3ee0135b16dc505b7b48ffb328edf8d0}';
-local goVersion = '${DCC_GO_VERSION:-1.27.4}';
+local goVersion = '${DCC_GO_VERSION:-1.27.5}';
 
 local buildArgs = {
   BASE_IMAGE: baseImage,
