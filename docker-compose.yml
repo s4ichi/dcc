@@ -3,7 +3,7 @@ services:
     build:
       args:
         BASE_IMAGE: "${DCC_BASE_IMAGE:-dcc:base}"
-        GO_VERSION: "${DCC_GO_VERSION:-1.27.4}"
+        GO_VERSION: "${DCC_GO_VERSION:-1.27.5}"
         USERNAME: "${DCC_USER:-agent}"
         USER_GID: "${DCC_GID:-${DCC_UID:-1000}}"
         USER_UID: "${DCC_UID:-1000}"

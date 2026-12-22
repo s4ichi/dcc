@@ -25,7 +25,7 @@ ARG USERNAME=agent
 ARG USER_UID=1000
 ARG USER_GID=${USER_UID}
 # renovate: datasource=golang-version depName=go
-ARG GO_VERSION=1.27.4
+ARG GO_VERSION=1.27.5
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV LANG=C.UTF-8
