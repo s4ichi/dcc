@@ -322,7 +322,7 @@ ARG VOLTA_SHA256_X86_64=6cec054c911fb925b629a09455775af6e95dc0f5694a4c28b63979ab
 # sha256: https://github.com/volta-cli/volta/releases/download/v${VOLTA_VERSION}/volta-${VOLTA_VERSION}-linux-arm.tar.gz
 ARG VOLTA_SHA256_AARCH64=1eb92f8b711753aa576352b2e580b2f3fdadeab8664929ca1da3d0de65448517
 # renovate: datasource=node-version depName=node versioning=node
-ARG NODE_VERSION=26.13.1
+ARG NODE_VERSION=26.15.0
 ENV VOLTA_HOME=/home/${USERNAME}/.volta
 ENV PATH=${VOLTA_HOME}/bin:$PATH
 RUN set -eux; \
