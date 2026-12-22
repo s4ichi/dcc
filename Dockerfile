@@ -288,7 +288,7 @@ RUN set -eux; \
 # Verified with codex-package_SHA256SUMS from the same release (even with --ignore-missing, it fails if nothing was verified).
 # The versioning regex skips pre-release tags (rust-v<x.y.z>-alpha.N).
 # renovate: datasource=github-releases depName=openai/codex versioning=regex:^rust-v(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$
-ARG CODEX_VERSION=rust-v0.169.0
+ARG CODEX_VERSION=rust-v0.177.4
 RUN set -eux; \
     arch="$(uname -m)"; \
     case "${arch}" in \
