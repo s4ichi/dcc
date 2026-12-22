@@ -424,7 +424,7 @@ RUN set -eux; \
 # The release zip from releases.hashicorp.com, verified with terraform_<ver>_SHA256SUMS from the same release.
 # With the aws module it picks up the sidecar's credentials endpoint by itself (docs/aws.md).
 # renovate: datasource=github-releases depName=hashicorp/terraform extractVersion=^v(?<version>.+)$
-ARG TERRAFORM_VERSION=1.17.2
+ARG TERRAFORM_VERSION=1.17.3
 RUN set -eux; \
     arch="$(uname -m)"; \
     case "${arch}" in \
