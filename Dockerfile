@@ -177,7 +177,7 @@ RUN set -eux; \
 
 # Layer 6: yq (YAML/JSON/XML processor)
 # renovate: datasource=github-releases depName=mikefarah/yq
-ARG YQ_VERSION=v4.54.3
+ARG YQ_VERSION=v4.55.1
 RUN set -eux; \
     arch="$(uname -m)"; \
     case "${arch}" in \
