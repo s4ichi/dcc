@@ -117,6 +117,9 @@ containers, project volumes, e2e home volumes and fake host at the end (`DCC_E2E
 | `e2e` | `ubuntu-26.04` (+ `ubuntu-26.04-arm` when started by hand with `arm64`) | Allows unprivileged user namespaces (Ubuntu 23.10+ restricts them through AppArmor, and rootlesskit in the Docker sidecar needs them), then `make -j3 -O e2e` with `DCC_E2E_ALL=1` |
 
 The two jobs run at the same time; the e2e job does not wait for `component`.
+The e2e job switches the runner's Docker to the overlay2 image store: the default containerd store compresses and unpacks
+every layer after a build, which is wasted on images that are never pushed. The step "Build timings" prints what each
+image build spent its time on.
 
 Actions are pinned by commit SHA (the tag is in the comment); Renovate bumps both together
 ([architecture.md](architecture.md#dependency-updates); `.github/workflows/renovate.yml` is the weekly run, not a test). The e2e job

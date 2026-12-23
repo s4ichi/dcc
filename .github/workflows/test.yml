@@ -73,6 +73,15 @@ jobs:
           if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
+      - name: Use the overlay2 image store
+        # The runner's default, the containerd store, gzips every layer and unpacks it again after a build. The images
+        # are never pushed, and for the agent image (4.6 GB) that alone took 47s
+        run: |
+          conf=/etc/docker/daemon.json
+          [ -s "$conf" ] || echo '{}' | sudo tee "$conf" >/dev/null
+          jq '.features["containerd-snapshotter"] = false' "$conf" >"$RUNNER_TEMP/daemon.json"
+          sudo install -m 0644 "$RUNNER_TEMP/daemon.json" "$conf"
+          sudo systemctl restart docker
       - name: Versions
         run: |
           docker version
