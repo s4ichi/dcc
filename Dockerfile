@@ -7,7 +7,10 @@
 # Built via compose (`dcc build`). ARGs come from build.args in compose:
 #   USERNAME / USER_UID / USER_GID  ← DCC_USER / DCC_UID / DCC_GID
 #   GO_VERSION                      ← DCC_GO_VERSION
-# Versions of downloaded tools are pinned by an ARG right before each layer (never latest; the same Dockerfile gives the same versions).
+# Stages: `base` (Debian packages, the container user), one stage per downloaded tool, and the final image, which
+# installs the third-party apt packages and copies the tools in. BuildKit runs the stages in parallel, so a tool that
+# does not need another one gets its own stage. A stage installs to the final path; the last section copies it.
+# Versions of downloaded tools are pinned by an ARG right before each tool (never latest; the same Dockerfile gives the same versions).
 # The `# renovate:` comment above each version tells Renovate where new releases come from; it opens the bump PRs
 # (renovate.json, docs/architecture.md). Keep the comment directly above the ARG when adding a tool.
 # Downloads are checked with sha256. Where the distributor publishes a checksum file (Go / yq / uv / Codex / Terraform) we check against it
@@ -19,13 +22,11 @@
 # Add personal tools in a local/Dockerfile that does `FROM dcc:base` instead of editing this file
 # (docs/customization.md).
 
-FROM debian:bookworm-slim
+FROM debian:bookworm-slim AS base
 
 ARG USERNAME=agent
 ARG USER_UID=1000
 ARG USER_GID=${USER_UID}
-# renovate: datasource=golang-version depName=go
-ARG GO_VERSION=1.27.5
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV LANG=C.UTF-8
@@ -35,7 +36,7 @@ ENV GOROOT=/usr/local/go
 ENV GOPATH=/go
 ENV PATH=/home/${USERNAME}/.local/bin:/usr/local/go/bin:/go/bin:$PATH
 
-# Layer 1: APT lean config + base packages + container user
+# APT lean config + base packages + container user
 #
 # Keep the image small by not installing recommends / suggests / doc / man / locale.
 # No sudo. Steps that need root in the container (system gitconfig, etc.) go in lifecycle_hooks/postCreate-root.sh
@@ -105,37 +106,10 @@ RUN set -eux; \
     install -d -m 0700 -o "${USERNAME}" -g "${USER_GID}" \
       "/home/${USERNAME}/.claude" "/home/${USERNAME}/.codex"
 
-# Layer 2: Docker CLI (+ buildx / compose plugin)
-#
-# dockerd does not run in this image. The compose sidecar (docker:dind-rootless) provides it with TLS on
-# tcp/2376, and the agent container connects via the DOCKER_HOST / DOCKER_TLS_VERIFY / DOCKER_CERT_PATH env vars.
-RUN set -eux; \
-    curl -fsSL https://download.docker.com/linux/debian/gpg \
-      | gpg --dearmor -o /usr/share/keyrings/docker-archive-keyring.gpg; \
-    echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/docker-archive-keyring.gpg] \
-      https://download.docker.com/linux/debian bookworm stable" \
-      > /etc/apt/sources.list.d/docker.list; \
-    apt-get update; \
-    apt-get install -y \
-      docker-buildx-plugin \
-      docker-ce-cli \
-      docker-compose-plugin \
-    ; \
-    rm -rf /var/lib/apt/lists/* /var/cache/apt/* /tmp/* /var/tmp/*
-
-# Layer 3: GitHub CLI
-RUN set -eux; \
-    curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
-      -o /usr/share/keyrings/githubcli-archive-keyring.gpg; \
-    chmod go+r /usr/share/keyrings/githubcli-archive-keyring.gpg; \
-    echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] \
-      https://cli.github.com/packages stable main" \
-      > /etc/apt/sources.list.d/github-cli.list; \
-    apt-get update; \
-    apt-get install -y gh; \
-    rm -rf /var/lib/apt/lists/* /var/cache/apt/* /tmp/* /var/tmp/*
-
-# Layer 4: Go compiler
+# Go compiler
+FROM base AS go
+# renovate: datasource=golang-version depName=go
+ARG GO_VERSION=1.27.5
 RUN set -eux; \
     arch="$(uname -m)"; \
     case "${arch}" in \
@@ -153,7 +127,7 @@ RUN set -eux; \
     mkdir -p /go/bin; \
     chown -R "${USERNAME}:${USERNAME}" /go
 
-# Layer 5: Claude Code CLI (native install into the container user's home)
+# Claude Code CLI (native install into the container user's home)
 #
 # Run install.sh as the container user and place it at ~/.local/bin/claude (the binary lives in ~/.local/share/claude).
 # Claude Code's auto-update and `claude doctor` treat this location as the managed install, so putting it in
@@ -163,6 +137,7 @@ RUN set -eux; \
 # install.sh is not run via `curl | bash`; its sha256 is checked, then it runs with CLAUDE_CODE_VERSION as the argument.
 # install.sh itself verifies the binary against the checksum in the distributor's manifest. The sha256 changes when the
 # distributor updates install.sh, so if the build fails, re-fetch it with `curl -fsSL https://claude.ai/install.sh | sha256sum` and review the diff.
+FROM base AS claude-code
 # renovate: datasource=npm depName=@anthropic-ai/claude-code
 ARG CLAUDE_CODE_VERSION=2.1.355
 ARG CLAUDE_INSTALL_SHA256=2c5506d110560bf618bbe88f678f2c2a0047c86a9c6585fc84976120b1de0b44
@@ -175,7 +150,8 @@ RUN set -eux; \
     chown -R "${USERNAME}:${USERNAME}" "/home/${USERNAME}/.local"; \
     test -x "/home/${USERNAME}/.local/bin/claude"
 
-# Layer 6: yq (YAML/JSON/XML processor)
+# yq (YAML/JSON/XML processor)
+FROM base AS yq
 # renovate: datasource=github-releases depName=mikefarah/yq
 ARG YQ_VERSION=v4.55.1
 RUN set -eux; \
@@ -195,9 +171,10 @@ RUN set -eux; \
     cd /; \
     rm -rf /tmp/yq
 
-# Layer 7: duckdb CLI
+# duckdb CLI
 #
 # From 2.0 the CLI ships as duckdb-cli-linux-<arch>.tar.gz (the duckdb binary at the top), no longer as a zip.
+FROM base AS duckdb
 # renovate: datasource=github-releases depName=duckdb/duckdb
 ARG DUCKDB_VERSION=v2.0.1
 # sha256: https://github.com/duckdb/duckdb/releases/download/${DUCKDB_VERSION}/duckdb-cli-linux-amd64.tar.gz
@@ -218,23 +195,23 @@ RUN set -eux; \
     chmod 0755 /usr/local/bin/duckdb; \
     rm -f /tmp/duckdb.tgz
 
-# Layer 8: jsonnet / jsonnetfmt (go-jsonnet)
+# jsonnet / jsonnetfmt (go-jsonnet)
 #
 # Make it possible to run this repo's own `make generate / fmt / check` inside the container.
-# go-jsonnet is built from source with the Go from Layer 4. The build cache is discarded to keep the image small.
+# go-jsonnet is built from source with the Go of the go stage. Only the binaries are copied, so the build cache stays out of the image.
 # The same version is installed by both workflows (.github/workflows/), so generated files compare byte for byte.
+FROM go AS jsonnet
 # renovate: datasource=github-releases depName=google/go-jsonnet
 ARG JSONNET_VERSION=v0.22.0
 RUN set -eux; \
     GOBIN=/usr/local/bin go install \
       github.com/google/go-jsonnet/cmd/jsonnet@${JSONNET_VERSION} \
       github.com/google/go-jsonnet/cmd/jsonnetfmt@${JSONNET_VERSION}; \
-    rm -rf /root/.cache/go-build /go/pkg; \
-    chown -R "${USERNAME}:${USERNAME}" /go; \
     jsonnet --version; \
     jsonnetfmt --version
 
-# Layer 9: AWS CLI v2
+# AWS CLI v2
+FROM base AS awscli
 # renovate: datasource=github-tags depName=aws/aws-cli
 ARG AWSCLI_VERSION=2.44.0
 # sha256: https://awscli.amazonaws.com/awscli-exe-linux-x86_64-${AWSCLI_VERSION}.zip
@@ -256,7 +233,8 @@ RUN set -eux; \
     rm -rf /tmp/awscliv2.zip /tmp/aws; \
     aws --version
 
-# Layer 10: uv / uvx (Python package & project manager)
+# uv / uvx (Python package & project manager)
+FROM base AS uv
 # renovate: datasource=github-releases depName=astral-sh/uv
 ARG UV_VERSION=0.13.15
 RUN set -eux; \
@@ -279,7 +257,7 @@ RUN set -eux; \
     chmod 0755 /usr/local/bin/uv /usr/local/bin/uvx; \
     uv --version
 
-# Layer 11: Codex CLI (standalone package; no Node needed)
+# Codex CLI (standalone package; no Node needed)
 #
 # codex-package-* bundles codex-resources/bwrap and codex-path/rg in addition to bin/codex (the single-binary
 # tarball does not). The official install.sh is not used: it rewrites the shell profile and puts the binary under CODEX_HOME (~/.codex),
@@ -287,6 +265,7 @@ RUN set -eux; \
 # is not a volume. The version extracted to /opt/codex is authoritative; to update, bump CODEX_VERSION and rebuild.
 # Verified with codex-package_SHA256SUMS from the same release (even with --ignore-missing, it fails if nothing was verified).
 # The versioning regex skips pre-release tags (rust-v<x.y.z>-alpha.N).
+FROM base AS codex
 # renovate: datasource=github-releases depName=openai/codex versioning=regex:^rust-v(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$
 ARG CODEX_VERSION=rust-v0.177.4
 RUN set -eux; \
@@ -308,13 +287,14 @@ RUN set -eux; \
     rm -rf /tmp/codex; \
     codex --version
 
-# Layer 12: Volta + Node.js (the default node is a pinned LTS version)
+# Volta + Node.js (the default node is a pinned LTS version)
 #
 # Volta is installed into ~/.volta as the container user. Adding / switching versions (`volta install node@<ver>`) and
 # npm global installs work without root. The installer (volta-install.sh) is not used; the release tarball is checked with sha256
 # and extracted to ~/.volta/bin (that is all the installer does; the shell profile rewrite was already disabled
 # with --skip-setup). PATH is set via ENV (shims resolve from non-interactive shells too). In projects that pin a version
 # with volta.node in package.json, the shim follows that. The aarch64 archive name is `linux-arm`.
+FROM base AS node
 # renovate: datasource=github-releases depName=volta-cli/volta extractVersion=^v(?<version>.+)$
 ARG VOLTA_VERSION=2.0.2
 # sha256: https://github.com/volta-cli/volta/releases/download/v${VOLTA_VERSION}/volta-${VOLTA_VERSION}-linux.tar.gz
@@ -344,19 +324,104 @@ RUN set -eux; \
     node --version; \
     npm --version
 
-# Layer 13: shared libraries and fonts needed to run headless Chromium
+# D2 (CLI for the diagram description language)
 #
+# Use the distributed binary instead of building from source (keeps the bundled layout engines identical to the release).
+FROM base AS d2
+# renovate: datasource=github-releases depName=terrastruct/d2
+ARG D2_VERSION=v0.11.0
+# sha256: https://github.com/terrastruct/d2/releases/download/${D2_VERSION}/d2-${D2_VERSION}-linux-amd64.tar.gz
+ARG D2_SHA256_AMD64=ea30b3d25ff70632f54f57d53970c8e782d50ae5448f3328897feea1fc280460
+# sha256: https://github.com/terrastruct/d2/releases/download/${D2_VERSION}/d2-${D2_VERSION}-linux-arm64.tar.gz
+ARG D2_SHA256_ARM64=8720aed8dde8b69508fb6d4dd860db1788bf22732cd2e08c127c1e7cdff59d8e
+RUN set -eux; \
+    arch="$(uname -m)"; \
+    case "${arch}" in \
+      x86_64)  d2arch=amd64; sha="${D2_SHA256_AMD64}" ;; \
+      aarch64) d2arch=arm64; sha="${D2_SHA256_ARM64}" ;; \
+      *) echo "Unsupported architecture: ${arch}"; exit 1 ;; \
+    esac; \
+    curl -fsSL "https://github.com/terrastruct/d2/releases/download/${D2_VERSION}/d2-${D2_VERSION}-linux-${d2arch}.tar.gz" \
+      -o /tmp/d2.tgz; \
+    echo "${sha}  /tmp/d2.tgz" | sha256sum -c -; \
+    tar -xz -C /tmp -f /tmp/d2.tgz; \
+    install -m 0755 "/tmp/d2-${D2_VERSION}/bin/d2" /usr/local/bin/d2; \
+    rm -rf "/tmp/d2-${D2_VERSION}" /tmp/d2.tgz; \
+    d2 --version
+
+# Terraform CLI
+#
+# The release zip from releases.hashicorp.com, verified with terraform_<ver>_SHA256SUMS from the same release.
+# With the aws module it picks up the sidecar's credentials endpoint by itself (docs/aws.md).
+FROM base AS terraform
+# renovate: datasource=github-releases depName=hashicorp/terraform extractVersion=^v(?<version>.+)$
+ARG TERRAFORM_VERSION=1.17.3
+RUN set -eux; \
+    arch="$(uname -m)"; \
+    case "${arch}" in \
+      x86_64)  tfarch=amd64 ;; \
+      aarch64) tfarch=arm64 ;; \
+      *) echo "Unsupported architecture: ${arch}"; exit 1 ;; \
+    esac; \
+    base="https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}"; \
+    zip="terraform_${TERRAFORM_VERSION}_linux_${tfarch}.zip"; \
+    mkdir -p /tmp/terraform; \
+    cd /tmp/terraform; \
+    curl -fsSL -O "${base}/${zip}"; \
+    curl -fsSL -O "${base}/terraform_${TERRAFORM_VERSION}_SHA256SUMS"; \
+    grep -E "  ${zip}\$" "terraform_${TERRAFORM_VERSION}_SHA256SUMS" | sha256sum -c -; \
+    unzip -q "${zip}" terraform; \
+    install -m 0755 terraform /usr/local/bin/terraform; \
+    cd /; \
+    rm -rf /tmp/terraform; \
+    terraform version
+
+# The image itself
+#
+# Everything below runs on top of base while the stages above download.
+FROM base
+
+# Packages from apt: Docker CLI (+ buildx / compose plugin), GitHub CLI, Java, and what headless Chromium needs
+#
+# One RUN for all of them: apt runs one at a time anyway, and a single update / install is faster than four.
+#
+# Docker: dockerd does not run in this image. The compose sidecar (docker:dind-rootless) provides it with TLS on
+# tcp/2376, and the agent container connects via the DOCKER_HOST / DOCKER_TLS_VERIFY / DOCKER_CERT_PATH env vars.
+#
+# Java: Amazon Corretto 21 LTS, for JVM-based tools such as TLC / Apalache.
+#
+# Chromium (shared libraries and fonts):
 # The browser itself is not installed. Playwright and similar fetch a matching build per library version into ~/.cache,
 # so baking one into the image would mismatch versions. Only the shared libraries that need root are installed up front (`playwright install-deps
 # chromium`'s list for Debian 12, minus xvfb).
 # Fonts affect rendering (glyph widths and overlaps). CJK is installed so Japanese does not render as tofu.
 RUN set -eux; \
+    curl -fsSL https://download.docker.com/linux/debian/gpg \
+      | gpg --dearmor -o /usr/share/keyrings/docker-archive-keyring.gpg; \
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/docker-archive-keyring.gpg] \
+      https://download.docker.com/linux/debian bookworm stable" \
+      > /etc/apt/sources.list.d/docker.list; \
+    curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+      -o /usr/share/keyrings/githubcli-archive-keyring.gpg; \
+    chmod go+r /usr/share/keyrings/githubcli-archive-keyring.gpg; \
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] \
+      https://cli.github.com/packages stable main" \
+      > /etc/apt/sources.list.d/github-cli.list; \
+    curl -fsSL https://apt.corretto.aws/corretto.key \
+      | gpg --dearmor -o /usr/share/keyrings/corretto-keyring.gpg; \
+    echo "deb [signed-by=/usr/share/keyrings/corretto-keyring.gpg] https://apt.corretto.aws stable main" \
+      > /etc/apt/sources.list.d/corretto.list; \
     apt-get update; \
     apt-get install -y \
+      docker-buildx-plugin \
+      docker-ce-cli \
+      docker-compose-plugin \
       fontconfig \
       fonts-liberation \
       fonts-noto-cjk \
       fonts-noto-color-emoji \
+      gh \
+      java-21-amazon-corretto-jdk \
       libasound2 \
       libatk-bridge2.0-0 \
       libatk1.0-0 \
@@ -382,70 +447,32 @@ RUN set -eux; \
       libxrandr2 \
     ; \
     rm -rf /var/lib/apt/lists/* /var/cache/apt/* /tmp/* /var/tmp/*; \
-    fc-cache -f
-
-# Layer 14: Java (Amazon Corretto 21 LTS, for JVM-based tools such as TLC / Apalache)
-RUN set -eux; \
-    curl -fsSL https://apt.corretto.aws/corretto.key \
-      | gpg --dearmor -o /usr/share/keyrings/corretto-keyring.gpg; \
-    echo "deb [signed-by=/usr/share/keyrings/corretto-keyring.gpg] https://apt.corretto.aws stable main" \
-      > /etc/apt/sources.list.d/corretto.list; \
-    apt-get update; \
-    apt-get install -y java-21-amazon-corretto-jdk; \
-    rm -rf /var/lib/apt/lists/* /var/cache/apt/* /tmp/* /var/tmp/*; \
+    fc-cache -f; \
     java -version
 
-# Layer 15: D2 (CLI for the diagram description language)
-#
-# Use the distributed binary instead of building from source (keeps the bundled layout engines identical to the release).
-# renovate: datasource=github-releases depName=terrastruct/d2
-ARG D2_VERSION=v0.11.0
-# sha256: https://github.com/terrastruct/d2/releases/download/${D2_VERSION}/d2-${D2_VERSION}-linux-amd64.tar.gz
-ARG D2_SHA256_AMD64=ea30b3d25ff70632f54f57d53970c8e782d50ae5448f3328897feea1fc280460
-# sha256: https://github.com/terrastruct/d2/releases/download/${D2_VERSION}/d2-${D2_VERSION}-linux-arm64.tar.gz
-ARG D2_SHA256_ARM64=8720aed8dde8b69508fb6d4dd860db1788bf22732cd2e08c127c1e7cdff59d8e
-RUN set -eux; \
-    arch="$(uname -m)"; \
-    case "${arch}" in \
-      x86_64)  d2arch=amd64; sha="${D2_SHA256_AMD64}" ;; \
-      aarch64) d2arch=arm64; sha="${D2_SHA256_ARM64}" ;; \
-      *) echo "Unsupported architecture: ${arch}"; exit 1 ;; \
-    esac; \
-    curl -fsSL "https://github.com/terrastruct/d2/releases/download/${D2_VERSION}/d2-${D2_VERSION}-linux-${d2arch}.tar.gz" \
-      -o /tmp/d2.tgz; \
-    echo "${sha}  /tmp/d2.tgz" | sha256sum -c -; \
-    tar -xz -C /tmp -f /tmp/d2.tgz; \
-    install -m 0755 "/tmp/d2-${D2_VERSION}/bin/d2" /usr/local/bin/d2; \
-    rm -rf "/tmp/d2-${D2_VERSION}" /tmp/d2.tgz; \
-    d2 --version
+# The tools, from their stages. COPY --from keeps owner and mode, except that the target directory itself is created as
+# root: what the container user writes to (go install, volta install, claude update) needs --chown. /usr/local/bin of a
+# stage holds only its own tool (aws and codex are symlinks into the directory next to them)
+COPY --from=go /usr/local/go /usr/local/go
+COPY --from=go --chown=${USERNAME}:${USER_GID} /go /go
+COPY --from=awscli /usr/local/aws-cli /usr/local/aws-cli
+COPY --from=awscli /usr/local/bin/ /usr/local/bin/
+COPY --from=codex /opt/codex /opt/codex
+COPY --from=codex /usr/local/bin/ /usr/local/bin/
+COPY --from=claude-code --chown=${USERNAME}:${USER_GID} /home/${USERNAME}/.local /home/${USERNAME}/.local
+# Written by the installer (installMethod: native); without the claude module the container starts from it
+COPY --from=claude-code --chown=${USERNAME}:${USER_GID} /home/${USERNAME}/.claude.json /home/${USERNAME}/.claude.json
+COPY --from=node --chown=${USERNAME}:${USER_GID} /home/${USERNAME}/.volta /home/${USERNAME}/.volta
+COPY --from=yq /usr/local/bin/ /usr/local/bin/
+COPY --from=duckdb /usr/local/bin/ /usr/local/bin/
+COPY --from=jsonnet /usr/local/bin/ /usr/local/bin/
+COPY --from=uv /usr/local/bin/ /usr/local/bin/
+COPY --from=d2 /usr/local/bin/ /usr/local/bin/
+COPY --from=terraform /usr/local/bin/ /usr/local/bin/
+ENV VOLTA_HOME=/home/${USERNAME}/.volta
+ENV PATH=${VOLTA_HOME}/bin:$PATH
 
-# Layer 16: Terraform CLI
-#
-# The release zip from releases.hashicorp.com, verified with terraform_<ver>_SHA256SUMS from the same release.
-# With the aws module it picks up the sidecar's credentials endpoint by itself (docs/aws.md).
-# renovate: datasource=github-releases depName=hashicorp/terraform extractVersion=^v(?<version>.+)$
-ARG TERRAFORM_VERSION=1.17.3
-RUN set -eux; \
-    arch="$(uname -m)"; \
-    case "${arch}" in \
-      x86_64)  tfarch=amd64 ;; \
-      aarch64) tfarch=arm64 ;; \
-      *) echo "Unsupported architecture: ${arch}"; exit 1 ;; \
-    esac; \
-    base="https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}"; \
-    zip="terraform_${TERRAFORM_VERSION}_linux_${tfarch}.zip"; \
-    mkdir -p /tmp/terraform; \
-    cd /tmp/terraform; \
-    curl -fsSL -O "${base}/${zip}"; \
-    curl -fsSL -O "${base}/terraform_${TERRAFORM_VERSION}_SHA256SUMS"; \
-    grep -E "  ${zip}\$" "terraform_${TERRAFORM_VERSION}_SHA256SUMS" | sha256sum -c -; \
-    unzip -q "${zip}" terraform; \
-    install -m 0755 terraform /usr/local/bin/terraform; \
-    cd /; \
-    rm -rf /tmp/terraform; \
-    terraform version
-
-# Layer 17: where the credential modules plug into the image
+# where the credential modules plug into the image
 #
 # The modules bind directories of the repository (not single files, which would go stale when git or an editor
 # replaces them; docs/boundaries.md). Without a module the directory is absent and both hooks are no-ops:

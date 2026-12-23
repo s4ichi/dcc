@@ -40,7 +40,12 @@ never reach the real sidecars.
 | `03-customization.bats` | `local/Dockerfile` (two-stage build, and `up` building a missing base), `local/compose.yml`, `DCC_COMPOSE_FILES`, `DCC_CONTAINER_ENV_*` (quoting), `DCC_TZ` |
 | `04-all-workspaces.bats` | `stop --all` / `clear --all`. Only with `DCC_E2E_ALL=1`, since they act on every dcc workspace the daemon has |
 
-Files run in order and later ones reuse the images from `00-build.bats`; each can also run alone
+`00-build.bats` runs first and the others reuse its images. `make e2e` runs the files one after another; `make -j3 e2e`
+runs the workspace files (all but `00` and `04`) at the same time. They can share the daemon because each has its own
+workspace, home volumes and (for `03`) image tags, so a new file must not touch anything outside them. `04` acts on every
+workspace and always runs last, alone. If the build fails, the rest is not run.
+
+Each file can also run alone
 (`bats test/e2e/02-lifecycle.bats`; images are built by `dcc up` if missing). Within a file, tests share one
 workspace and run in order.
 
@@ -54,7 +59,7 @@ written its client certificate.
 Each file makes a temp directory and points `HOME` at a fake home in it, so `dcc`'s defaults (`~/.claude`,
 `~/.aws`, ...) resolve there and nothing of the developer's is read. `DCC_ENV_FILE=/dev/null` and
 `COMPOSE_DISABLE_ENV_FILE=1` keep the repository's `.env` out, every `DCC_*` / `AWS_*` / `GH_*` from the environment is
-unset, and images and fixed-name volumes get e2e-only names (`dcc-e2e:local`, `dcc-e2e-claude-home`, ...).
+unset, and images and fixed-name volumes get e2e-only names (`dcc-e2e:local`, `dcc-e2e-<file>-claude-home`, ...).
 `DCC_GPG_EXPORT_DIR`, `DCC_SSH_DIR` and `DCC_LOCAL_DIR` point into the temp directory, so `capabilities/gpg/gnupg-host`,
 `capabilities/ssh/data` and `local/` of the checkout are not touched. The GnuPG home is `DCC_GNUPG_DIR` in the temp
 directory, not `$HOME/.gnupg`: with `HOME` faked, that would be gpg's default homedir, which uses the standard agent
@@ -108,12 +113,18 @@ containers, project volumes, e2e home volumes and fake host at the end (`DCC_E2E
 
 | Job | Runner | Steps |
 |---|---|---|
-| `component` | `ubuntu-26.04` | apt `bats` / `shellcheck`, go-jsonnet at the agent image's version (so generated files compare byte for byte), `make check` |
-| `e2e` | `ubuntu-26.04` (+ `ubuntu-26.04-arm` when started by hand with `arm64`) | Allows unprivileged user namespaces (Ubuntu 23.10+ restricts them through AppArmor, and rootlesskit in the Docker sidecar needs them), then `make e2e` with `DCC_E2E_ALL=1` |
+| `component` | `ubuntu-26.04` | apt `bats` / `shellcheck`, go-jsonnet at the agent image's version (so generated files compare byte for byte), `make -j3 -O check` |
+| `e2e` | `ubuntu-26.04` (+ `ubuntu-26.04-arm` when started by hand with `arm64`) | Allows unprivileged user namespaces (Ubuntu 23.10+ restricts them through AppArmor, and rootlesskit in the Docker sidecar needs them), then `make -j3 -O e2e` with `DCC_E2E_ALL=1` |
+
+The two jobs run at the same time; the e2e job does not wait for `component`.
+The e2e job switches the runner's Docker to the overlay2 image store: the default containerd store compresses and unpacks
+every layer after a build, which is wasted on images that are never pushed. The step "Build timings" prints what each
+image build spent its time on.
 
 Actions are pinned by commit SHA (the tag is in the comment); Renovate bumps both together
 ([architecture.md](architecture.md#dependency-updates); `.github/workflows/renovate.yml` is the weekly run, not a test). The e2e job
-builds the agent image from scratch each time. When a download in the `Dockerfile` changes upstream (for example
+builds the agent image from scratch each time, without a layer cache; what keeps that short is the parallel stages of the
+`Dockerfile` ([architecture.md](architecture.md#agent-image-dockerfile)). When a download in the `Dockerfile` changes upstream (for example
 Claude Code's `install.sh`, whose sha256 is pinned, or a release that renames its download), this job is where it shows first.
 
 ## Not covered

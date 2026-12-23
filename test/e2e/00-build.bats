@@ -73,6 +73,13 @@ setup() {
   [[ "${lines[1]}" == /opt/codex/* ]]
 }
 
+@test "agent image: the container user can write where its tools install (claude update, volta, go install)" {
+  # COPY --from creates the target directory as root unless told otherwise
+  run docker run --rm --entrypoint bash dcc-e2e:local -c 'stat -c "%U %n" ~ ~/.local ~/.local/bin ~/.local/share/claude ~/.volta ~/.volta/bin /go /go/bin | grep -v "^agent "'
+  [ "$status" -eq 1 ] # grep: nothing left
+  [ -z "$output" ]
+}
+
 @test "gpg-signer image: gpg and pinentry, the entrypoint and the warm helper" {
   run docker run --rm --entrypoint sh dcc-gpg-signer:local -c \
     'gpg --version | head -n 1; command -v pinentry-curses python3; test -x /usr/local/bin/gpg-warm.sh && echo warm'

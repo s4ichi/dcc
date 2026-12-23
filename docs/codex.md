@@ -140,7 +140,7 @@ The following are inferences from the official documentation and source and **ha
 |---|---|---|
 | `codex` accepts `-c key=value` (`--config`), and `-c sandbox_mode=danger-full-access` disables the sandbox | `docker run --rm dcc:local codex --help` lists `-c, --config`. Launch with `dcc --agent codex` and `/status` shows the sandbox as `danger-full-access` | Set `DCC_CODEX_ARGS="--sandbox danger-full-access"` (the existence of `--sandbox` is confirmed in the source; if the user stacks `--sandbox`, arguments may be duplicated) |
 | In an unprivileged container bubblewrap cannot create a user namespace (one rationale for the default of disabling the sandbox) | `docker run --rm dcc:local /opt/codex/codex-resources/bwrap --unshare-user true; echo $?` is non-zero and prints something like `No permissions to create new namespace` | In an environment where it works, Codex's sandbox can be used alongside. However, `workspace-write` still cuts the network, so this is no reason to change the default |
-| `codex-package-<target>.tar.gz` contains `bin/codex` / `codex-resources/` / `codex-path/`, and `codex-package_SHA256SUMS` is in `sha256sum -c` format | The Codex layer of `dcc build` succeeds (if the format differs, the build fails there) | Adjust Layer 11 of the `Dockerfile` to the actual layout |
+| `codex-package-<target>.tar.gz` contains `bin/codex` / `codex-resources/` / `codex-path/`, and `codex-package_SHA256SUMS` is in `sha256sum -c` format | The `codex` stage of `dcc build` succeeds (if the format differs, the build fails there) | Adjust the `codex` stage of the `Dockerfile` to the actual layout |
 
 ## Constraints and known holes
 
