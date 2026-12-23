@@ -81,3 +81,13 @@ jobs:
       - name: make e2e (build images, then dcc against a fake host)
         # The runner context is not available in job-level env, so RUNNER_TEMP is read here
         run: DCC_E2E_TMPDIR="$RUNNER_TEMP/e2e" make -j3 -O e2e
+      - name: Build timings
+        # dcc hides the build output on success; BuildKit keeps it
+        if: always()
+        run: |
+          docker info --format 'image store: {{.Driver}} {{json .DriverStatus}}'
+          docker buildx history ls --format '{{.Ref}}' | while read -r ref; do
+            echo "::group::${ref##*/}"
+            docker buildx history logs "${ref##*/}" 2>&1 | grep -E '^#[0-9]+ (\[|DONE|CACHED|exporting|unpacking)' | cut -c1-120 || true
+            echo "::endgroup::"
+          done
