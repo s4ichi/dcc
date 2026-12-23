@@ -45,11 +45,11 @@ jobs:
             "github.com/google/go-jsonnet/cmd/jsonnetfmt@${JSONNET_VERSION}"
           echo "$(go env GOPATH)/bin" >>"$GITHUB_PATH"
       - name: make check (shellcheck, bats, python unittest, jsonnet)
-        run: make check
+        # -O: keep the output of each parallel target together
+        run: make -j3 -O check
 
   e2e:
     name: e2e (${{ matrix.runner }})
-    needs: component
     strategy:
       fail-fast: false
       matrix:
@@ -80,4 +80,4 @@ jobs:
           bats --version
       - name: make e2e (build images, then dcc against a fake host)
         # The runner context is not available in job-level env, so RUNNER_TEMP is read here
-        run: DCC_E2E_TMPDIR="$RUNNER_TEMP/e2e" make e2e
+        run: DCC_E2E_TMPDIR="$RUNNER_TEMP/e2e" make -j3 -O e2e

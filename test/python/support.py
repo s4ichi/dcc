@@ -52,7 +52,8 @@ class ServerTestCase(unittest.TestCase):
 
         self.server_module = self.load()
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), self.server_module.Handler)
-        thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        # shutdown() waits for the next poll; the default interval (0.5s) would be most of the suite's run time
+        thread = threading.Thread(target=self.httpd.serve_forever, args=(0.01,), daemon=True)
         thread.start()
         self.addCleanup(self.httpd.server_close)
         self.addCleanup(self.httpd.shutdown)

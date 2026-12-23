@@ -33,7 +33,9 @@ e2e_setup_file() {
   # dcc skips the repository's .env with DCC_ENV_FILE; compose would still read it as the project's .env
   export DCC_CONFIG_DIR="$REPO" DCC_ENV_FILE=/dev/null COMPOSE_DISABLE_ENV_FILE=1 NO_COLOR=1
   export DCC_IMAGE=dcc-e2e:local DCC_BASE_IMAGE=dcc-e2e:base DCC_UID="${DCC_E2E_UID:-$(id -u)}"
-  export DCC_CLAUDE_HOME_VOLUME=dcc-e2e-claude-home DCC_CODEX_HOME_VOLUME=dcc-e2e-codex-home DCC_GH_HOME_VOLUME=dcc-e2e-gh-home
+  # Per file, so that files can run at the same time (make -j e2e)
+  export DCC_CLAUDE_HOME_VOLUME="dcc-e2e-$1-claude-home" DCC_CODEX_HOME_VOLUME="dcc-e2e-$1-codex-home"
+  export DCC_GH_HOME_VOLUME="dcc-e2e-$1-gh-home"
   export DCC_GPG_EXPORT_DIR="$E2E_ROOT/gnupg-host" DCC_SSH_DIR="$E2E_ROOT/ssh" DCC_LOCAL_DIR="$E2E_ROOT/local"
   # A copy of the repository's ssh settings, so a test can replace files in it the way git pull would
   export DCC_SSH_CONF_DIR="$E2E_ROOT/ssh-conf"
@@ -77,7 +79,7 @@ e2e_teardown_file() {
     return 0
   fi
   "$REPO/dcc" clear "$WS" --volumes >/dev/null 2>&1 || true
-  docker volume rm dcc-e2e-claude-home dcc-e2e-codex-home dcc-e2e-gh-home >/dev/null 2>&1 || true
+  docker volume rm "$DCC_CLAUDE_HOME_VOLUME" "$DCC_CODEX_HOME_VOLUME" "$DCC_GH_HOME_VOLUME" >/dev/null 2>&1 || true
   gpgconf --homedir "$DCC_GNUPG_DIR" --kill all 2>/dev/null || true
   # Containers may have left files owned by other uids; a leftover under TMPDIR is not worth failing for
   rm -rf -- "${E2E_ROOT:?}" 2>/dev/null || true

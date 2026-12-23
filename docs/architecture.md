@@ -131,10 +131,14 @@ Details in [docker.md](docker.md). Key points:
 
 ## Agent image (Dockerfile)
 
-The following are stacked as layers on `debian:bookworm-slim`. devcontainer features are not used (to avoid
+The following are installed on `debian:bookworm-slim`. devcontainer features are not used (to avoid
 feature installation failures, everything is baked into the Dockerfile).
 
-Versions of tools fetched from GitHub Releases and the like are pinned by the defaults of the `ARG`s right before each layer (`YQ_VERSION` / `DUCKDB_VERSION` /
+The Dockerfile is multi-stage so that BuildKit downloads the tools in parallel: a common `base`, one stage per downloaded
+tool, and the final image, which installs the third-party apt packages on `base` and copies each tool to the same path
+(`COPY --from`; directories the container user writes to need `--chown`). To add a tool, add a stage and its `COPY`.
+
+Versions of tools fetched from GitHub Releases and the like are pinned by the defaults of the `ARG`s right before each tool (`YQ_VERSION` / `DUCKDB_VERSION` /
 `JSONNET_VERSION` / `AWSCLI_VERSION` / `UV_VERSION` / `CODEX_VERSION` / `VOLTA_VERSION` / `NODE_VERSION` /
 `D2_VERSION` / `TERRAFORM_VERSION` / `CLAUDE_CODE_VERSION`), never `latest` (the same Dockerfile yields the same versions on every build).
 Downloads are verified with sha256: those whose distributor publishes a checksum file (Go / `yq` / `uv` / Codex / Terraform) are
@@ -143,24 +147,21 @@ checked against it (same origin, so what it detects is corruption and replacemen
 below). Things installed with apt (Docker CLI / `gh` / Corretto / Debian packages) are left to apt's signature verification and not pinned.
 Claude Code's image version is pinned with `CLAUDE_CODE_VERSION`, but `claude update` in postCreate updates it to the latest in the container layer.
 
-| Layer | Contents |
+| Stage | Contents |
 |---|---|
-| 1 | APT lean settings (excluding recommends/suggests/doc/man/locale), base packages, creation of the container user (default `agent`) (uid/gid 1000; no sudo). Creates `~/.claude` / `~/.codex` with ownership set (an empty external volume inherits the owner on first mount) |
-| 2 | Docker CLI + buildx + compose plugin (no dockerd) |
-| 3 | GitHub CLI (`gh`) |
-| 4 | Go (`GO_VERSION` build arg, `GOROOT=/usr/local/go`, `GOPATH=/go`) |
-| 5 | Claude Code CLI (`install.sh` is verified with sha256 and run as the container user with `CLAUDE_CODE_VERSION`, placing it at `~/.local/bin/claude`. Auto-update and doctor treat this location as a managed install) |
-| 6 | `yq` |
-| 7 | `duckdb` CLI |
-| 8 | `jsonnet` / `jsonnetfmt` (go-jsonnet built with Go) |
-| 9 | AWS CLI v2 |
-| 10 | `uv` / `uvx` |
-| 11 | Codex CLI (`codex-package-<target>.tar.gz` from GitHub Releases, verified with `codex-package_SHA256SUMS`, extracted into `/opt/codex` and symlinked to `/usr/local/bin/codex`. Bundles `bwrap` and `rg`. Node is not needed. Updated by rebuilding the image. [codex.md](codex.md)) |
-| 12 | Volta and Node.js (the default `node` is the `NODE_VERSION` LTS). The release tarball is verified with sha256 and extracted into `~/.volta/bin` (`VOLTA_HOME`), and `~/.volta/bin` is added to `PATH`. Add or switch versions with `volta install node@<ver>`; a project's `volta.node` in `package.json` takes precedence if present. Additions made inside the container go into the container layer and disappear on recreate |
-| 13 | Shared libraries and fonts (Liberation / Noto CJK / Noto Color Emoji) needed to run headless Chromium. The browser itself is not installed (Playwright and the like fetch a build matching the library versions into `~/.cache`) |
-| 14 | Java (Amazon Corretto 21 LTS, from Corretto's apt repository) |
-| 15 | `d2` (distributed binary) |
-| 16 | `terraform` (release zip from `releases.hashicorp.com`, verified with the release's `SHA256SUMS`) |
+| `base` | APT lean settings (excluding recommends/suggests/doc/man/locale), base packages, creation of the container user (default `agent`) (uid/gid 1000; no sudo). Creates `~/.claude` / `~/.codex` with ownership set (an empty external volume inherits the owner on first mount) |
+| `go` | Go (`GO_VERSION` build arg, `GOROOT=/usr/local/go`, `GOPATH=/go`) |
+| `claude-code` | Claude Code CLI (`install.sh` is verified with sha256 and run as the container user with `CLAUDE_CODE_VERSION`, placing it at `~/.local/bin/claude`. Auto-update and doctor treat this location as a managed install) |
+| `yq` | `yq` |
+| `duckdb` | `duckdb` CLI |
+| `jsonnet` | `jsonnet` / `jsonnetfmt` (go-jsonnet built with Go). Built on the `go` stage |
+| `awscli` | AWS CLI v2 |
+| `uv` | `uv` / `uvx` |
+| `codex` | Codex CLI (`codex-package-<target>.tar.gz` from GitHub Releases, verified with `codex-package_SHA256SUMS`, extracted into `/opt/codex` and symlinked to `/usr/local/bin/codex`. Bundles `bwrap` and `rg`. Node is not needed. Updated by rebuilding the image. [codex.md](codex.md)) |
+| `node` | Volta and Node.js (the default `node` is the `NODE_VERSION` LTS). The release tarball is verified with sha256 and extracted into `~/.volta/bin` (`VOLTA_HOME`), and `~/.volta/bin` is added to `PATH`. Add or switch versions with `volta install node@<ver>`; a project's `volta.node` in `package.json` takes precedence if present. Additions made inside the container go into the container layer and disappear on recreate |
+| `d2` | `d2` (distributed binary) |
+| `terraform` | `terraform` (release zip from `releases.hashicorp.com`, verified with the release's `SHA256SUMS`) |
+| final (apt, one `RUN`) | Docker CLI + buildx + compose plugin (no dockerd). GitHub CLI (`gh`). Java (Amazon Corretto 21 LTS, from Corretto's apt repository). Shared libraries and fonts (Liberation / Noto CJK / Noto Color Emoji) needed to run headless Chromium. The browser itself is not installed (Playwright and the like fetch a build matching the library versions into `~/.cache`) |
 
 The base packages include git / git-lfs / gnupg / pinentry-curses / openssh-client / curl / jq / rsync /
 strace / gcc / g++ / make / python3 / pip / venv, among others.

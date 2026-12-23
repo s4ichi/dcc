@@ -4,7 +4,11 @@ OUT := docker-compose.yml docker-compose.workspace.yml docker-compose.base-image
 # lib/*.sh is followed by -x via the source directives in dcc (# shellcheck source=), so it is not listed separately
 SCRIPTS := dcc scripts/*.sh lifecycle_hooks/*.sh capabilities/gpg/*.sh capabilities/*/agent/*.sh test/helpers/*.bash test/e2e/*.bash
 
-.PHONY: all generate sha256 fmt check lint test test-sh test-py e2e clean
+# e2e files that can share the daemon: all but 00, which builds the images they use, and 04, which acts on every
+# workspace the daemon has and so runs alone at the end
+E2E_WORKSPACE := $(filter-out 00-build 04-all-workspaces,$(basename $(notdir $(wildcard test/e2e/*.bats))))
+
+.PHONY: all generate sha256 fmt check lint test test-sh test-py e2e e2e-build $(E2E_WORKSPACE:%=e2e-%) clean
 
 all: generate
 
@@ -38,9 +42,15 @@ test-py:
 	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s test/python
 
 # End-to-end tests: build the images and run dcc against a fake host on the local Docker daemon (takes minutes).
-# DCC_E2E_* settings are at the top of test/e2e/helpers.bash
-e2e:
-	bats --print-output-on-failure test/e2e
+# DCC_E2E_* settings are at the top of test/e2e/helpers.bash. `make -j3 e2e` runs the workspace files at the same time
+e2e: $(E2E_WORKSPACE:%=e2e-%)
+	bats --print-output-on-failure test/e2e/04-all-workspaces.bats
+
+e2e-build:
+	bats --print-output-on-failure test/e2e/00-build.bats
+
+$(E2E_WORKSPACE:%=e2e-%): e2e-%: e2e-build
+	bats --print-output-on-failure test/e2e/$*.bats
 
 clean:
 	rm -f $(OUT)

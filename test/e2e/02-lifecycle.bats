@@ -44,10 +44,10 @@ on_tty() {
 }
 
 @test "up --no-creds: ~/.claude and ~/.codex are the shared external volumes, owned by the container user" {
-  grep -qF "▸ volume         creating dcc-e2e-claude-home for ~/.claude  (claude module off)" "$E2E_ROOT/up.log"
-  grep -qF "▸ ~/.claude      on volume dcc-e2e-claude-home (claude module off)" "$E2E_ROOT/up.log"
-  grep -qF "▸ ~/.codex       on volume dcc-e2e-codex-home (codex module off)" "$E2E_ROOT/up.log"
-  docker volume inspect dcc-e2e-claude-home dcc-e2e-codex-home >/dev/null
+  grep -qF "▸ volume         creating $DCC_CLAUDE_HOME_VOLUME for ~/.claude  (claude module off)" "$E2E_ROOT/up.log"
+  grep -qF "▸ ~/.claude      on volume $DCC_CLAUDE_HOME_VOLUME (claude module off)" "$E2E_ROOT/up.log"
+  grep -qF "▸ ~/.codex       on volume $DCC_CODEX_HOME_VOLUME (codex module off)" "$E2E_ROOT/up.log"
+  docker volume inspect "$DCC_CLAUDE_HOME_VOLUME" "$DCC_CODEX_HOME_VOLUME" >/dev/null
   [ "$(mounts_of "$FIRST_ID" | awk '$3 == "/home/agent/.claude" { print $1 }')" = volume ]
   [ "$(in_agent stat -c '%U %a' /home/agent/.claude /home/agent/.codex | paste -sd' ' -)" = "agent 700 agent 700" ]
 }
@@ -138,7 +138,7 @@ anonymous_volumes() {
   [ "$status" -eq 0 ]
   [ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT")" ]
   [ -z "$(docker volume ls -q --filter "label=com.docker.compose.project=$PROJECT")" ]
-  docker volume inspect dcc-e2e-claude-home >/dev/null
+  docker volume inspect "$DCC_CLAUDE_HOME_VOLUME" >/dev/null
   run dcc clear "$WS"
   [[ "$output" == *"none to remove"* ]]
 }

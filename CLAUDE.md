@@ -75,7 +75,7 @@ container the Docker sidecar cannot run another dind, so run the end-to-end test
 | `test/dcc.bats` | Function tests for `dcc` |
 | `test/{hooks,gpg,gh,compose}.bats`, `test/python/` | Component tests for the hooks, the module scripts and sidecar servers, and the static compose invariants. Shared helpers in `test/helpers/` |
 | `test/e2e/` | End-to-end tests against a fake host (`helpers.bash` makes it and holds the `DCC_E2E_*` settings) |
-| `.github/workflows/test.yml` | CI: `make check`, then `make e2e` |
+| `.github/workflows/test.yml` | CI: `make check` and `make e2e` in parallel jobs |
 | `renovate.json`, `.github/workflows/renovate.yml` | Dependency bump PRs (Renovate CLI, weekly, releases 7 days old). A pinned version needs a `# renovate:` comment directly above it (`test/compose.bats` checks it), and a pinned sha256 a `# sha256: <url>` comment; see "Dependency updates" in `docs/architecture.md` |
 | `scripts/update-sha256.sh` | `make sha256`. Tool-agnostic: reads the `# sha256:` comments only (`test/update-sha256.bats`) |
 | `AGENTS.md` | Entry point for Codex and other agents. The conventions live in this file (`CLAUDE.md`); `AGENTS.md` only points here. To change the conventions, edit this file |
