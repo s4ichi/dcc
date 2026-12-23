@@ -150,8 +150,23 @@ in_agent_root() {
   docker exec -i -u root -w "$REMOTE_WS" "$(service_id agent)" "$@"
 }
 
+# dcc up returns once the sidecar is started: dockerd, and on first start its client certificate, follow a few
+# seconds later (docs/docker.md, Startup order). Waits until docker in the agent reaches it
+wait_dind() {
+  local deadline=$((SECONDS + 60)) out
+  until out="$(in_agent docker info 2>&1)"; do
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      printf 'docker in the agent did not reach the sidecar within 60s:\n%s\n' "$out" >&2
+      return 1
+    fi
+    sleep 1
+  done
+}
+
+# For the tests that need the inner dockerd
 require_dind() {
   [ "${DCC_E2E_DOCKER:-}" != stub ] || skip "Docker sidecar is stubbed (DCC_E2E_DOCKER=stub)"
+  wait_dind
 }
 
 # Mount sources of a container, one per line as "<type> <source> <destination>"

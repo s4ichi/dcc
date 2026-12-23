@@ -44,6 +44,11 @@ Files run in order and later ones reuse the images from `00-build.bats`; each ca
 (`bats test/e2e/02-lifecycle.bats`; images are built by `dcc up` if missing). Within a file, tests share one
 workspace and run in order.
 
+`dcc up` does not wait for the sidecar's dockerd ([docker.md](docker.md), Startup order), so the tests that use
+the inner dockerd first wait until `docker info` in the agent answers (`wait_dind` / `require_dind` in
+`helpers.bash`, up to 60 seconds). Run straight after `dcc up`, they would fail whenever the sidecar has not yet
+written its client certificate.
+
 ### Fake host
 
 Each file makes a temp directory and points `HOME` at a fake home in it, so `dcc`'s defaults (`~/.claude`,

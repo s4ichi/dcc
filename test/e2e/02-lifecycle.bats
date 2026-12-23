@@ -91,7 +91,7 @@ on_tty() {
   [[ "$output" != *"trusted"* ]]
   [ "$(service_id agent)" = "$FIRST_ID" ]
   # Docker is reachable again after the restart
-  if [ "${DCC_E2E_DOCKER:-}" != stub ]; then in_agent docker version >/dev/null; fi
+  if [ "${DCC_E2E_DOCKER:-}" != stub ]; then wait_dind; fi
 }
 
 @test "list / inspect: the workspace appears across workspaces" {
