@@ -122,7 +122,7 @@ every layer after a build, which is wasted on images that are never pushed. The 
 image build spent its time on.
 
 Actions are pinned by commit SHA (the tag is in the comment); Renovate bumps both together
-([architecture.md](architecture.md#dependency-updates); `.github/workflows/renovate.yml` is the weekly run, not a test). The e2e job
+([architecture.md](architecture.md#dependency-updates); `.github/workflows/renovate.yml` is the daily run, not a test). The e2e job
 builds the agent image from scratch each time, without a layer cache; what keeps that short is the parallel stages of the
 `Dockerfile` ([architecture.md](architecture.md#agent-image-dockerfile)). When a download in the `Dockerfile` changes upstream (for example
 Claude Code's `install.sh`, whose sha256 is pinned, or a release that renames its download), this job is where it shows first.

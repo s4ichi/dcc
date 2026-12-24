@@ -178,7 +178,7 @@ the agent container (it tells compose by exporting `DCC_BUILD_CONTEXT` / `DCC_DO
 
 ### Dependency updates
 
-The Renovate CLI runs weekly from GitHub Actions ([`.github/workflows/renovate.yml`](../.github/workflows/renovate.yml),
+The Renovate CLI runs daily from GitHub Actions ([`.github/workflows/renovate.yml`](../.github/workflows/renovate.yml),
 and by hand with `workflow_dispatch`) and opens one PR per dependency. The configuration is [`renovate.json`](../renovate.json).
 A release is proposed only once it is 7 days old (`minimumReleaseAge` with `internalChecksFilter: strict`: a younger
 release is skipped in favour of the newest one past the wait, not opened as a pending PR), so a broken or pulled
