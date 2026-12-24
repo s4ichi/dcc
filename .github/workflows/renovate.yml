@@ -1,11 +1,11 @@
-# Renovate CLI, run weekly on this repository: opens the dependency bump PRs. What it tracks and the token it needs:
+# Renovate CLI, run daily on this repository: opens the dependency bump PRs. What it tracks and the token it needs:
 # docs/architecture.md (Dependency updates). The configuration is renovate.json.
 name: renovate
 
 on:
   schedule:
-    # Monday 09:00 JST
-    - cron: "0 0 * * 1"
+    # Every day 09:00 JST
+    - cron: "0 0 * * *"
   workflow_dispatch:
 
 permissions:
