@@ -329,11 +329,11 @@ RUN set -eux; \
 # Use the distributed binary instead of building from source (keeps the bundled layout engines identical to the release).
 FROM base AS d2
 # renovate: datasource=github-releases depName=terrastruct/d2
-ARG D2_VERSION=v0.11.0
+ARG D2_VERSION=v0.12.0
 # sha256: https://github.com/terrastruct/d2/releases/download/${D2_VERSION}/d2-${D2_VERSION}-linux-amd64.tar.gz
-ARG D2_SHA256_AMD64=ea30b3d25ff70632f54f57d53970c8e782d50ae5448f3328897feea1fc280460
+ARG D2_SHA256_AMD64=8daa31858e841345798c8b1ab54ef815f07b3f4318f39e764784d23178124001
 # sha256: https://github.com/terrastruct/d2/releases/download/${D2_VERSION}/d2-${D2_VERSION}-linux-arm64.tar.gz
-ARG D2_SHA256_ARM64=8720aed8dde8b69508fb6d4dd860db1788bf22732cd2e08c127c1e7cdff59d8e
+ARG D2_SHA256_ARM64=fe0223eaa34336154766bbf945507cab79abfc91c8ad0f9a94f08fd4ec8d1ef5
 RUN set -eux; \
     arch="$(uname -m)"; \
     case "${arch}" in \
