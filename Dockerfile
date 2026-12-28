@@ -267,7 +267,7 @@ RUN set -eux; \
 # The versioning regex skips pre-release tags (rust-v<x.y.z>-alpha.N).
 FROM base AS codex
 # renovate: datasource=github-releases depName=openai/codex versioning=regex:^rust-v(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$
-ARG CODEX_VERSION=rust-v0.178.0
+ARG CODEX_VERSION=rust-v0.179.0
 RUN set -eux; \
     arch="$(uname -m)"; \
     case "${arch}" in \
