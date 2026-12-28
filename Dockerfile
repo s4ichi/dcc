@@ -236,7 +236,7 @@ RUN set -eux; \
 # uv / uvx (Python package & project manager)
 FROM base AS uv
 # renovate: datasource=github-releases depName=astral-sh/uv
-ARG UV_VERSION=0.13.17
+ARG UV_VERSION=0.14.0
 RUN set -eux; \
     arch="$(uname -m)"; \
     case "${arch}" in \
