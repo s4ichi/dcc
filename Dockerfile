@@ -213,11 +213,11 @@ RUN set -eux; \
 # AWS CLI v2
 FROM base AS awscli
 # renovate: datasource=github-tags depName=aws/aws-cli
-ARG AWSCLI_VERSION=2.44.5
+ARG AWSCLI_VERSION=2.44.8
 # sha256: https://awscli.amazonaws.com/awscli-exe-linux-x86_64-${AWSCLI_VERSION}.zip
-ARG AWSCLI_SHA256_X86_64=3a82acac31f98f4d89e09ac9d2ced10ec21a1092608d433f5b4949bac2688aa5
+ARG AWSCLI_SHA256_X86_64=26bcf80dd4a42ea441b4d0e6a993bc517814e4aa2af56d9b943996148cbeae32
 # sha256: https://awscli.amazonaws.com/awscli-exe-linux-aarch64-${AWSCLI_VERSION}.zip
-ARG AWSCLI_SHA256_AARCH64=6b06897de683ac09777eb96f8b1a5834fbf16a814f9a81dee23ba9960f43702b
+ARG AWSCLI_SHA256_AARCH64=6310548fa94e90bfa2a789495d841076a5997ae484ede67dca89c7e649a8e348
 RUN set -eux; \
     arch="$(uname -m)"; \
     case "${arch}" in \
